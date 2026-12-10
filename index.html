@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QADAM · Демо AI-бота для WhatsApp</title>
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --lime:#c6ff3d; --bg:#07090b; --panel:#101418;
+  --wa-bg:#0b141a; --wa-head:#202c33; --wa-in:#202c33; --wa-out:#005c4b;
+  --wa-text:#e9edef; --wa-muted:#8696a0; --wa-green:#00a884; --tick:#53bdeb;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(1200px 700px at 20% 10%,#14200a 0%,var(--bg) 55%);color:#fff;
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;overflow:hidden}
+
+/* ---------- панель управления ---------- */
+.controls{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+  padding:10px 14px;background:rgba(10,12,14,.92);border-bottom:1px solid #1d242b;font-size:13px}
+.controls b{color:var(--lime);margin-right:6px}
+.controls button,.controls select{background:#1a2128;color:#dfe6ea;border:1px solid #2a333c;border-radius:8px;
+  padding:6px 10px;font:inherit;cursor:pointer}
+.controls button:hover{border-color:var(--lime)}
+.controls button.on{background:var(--lime);color:#0a0d05;border-color:var(--lime);font-weight:600}
+.controls .sp{flex:1}
+.controls .hint{color:#7b8790}
+body.rec .controls{display:none}
+body.rec .stage{padding-top:0}
+
+/* ---------- сцена ---------- */
+.stage{height:100%;display:flex;align-items:center;justify-content:center;gap:48px;padding:56px 24px 0}
+.side{width:330px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand .name{font-weight:800;letter-spacing:.14em;font-size:20px}
+.brand .tag{font-size:12px;color:#9aa6ae;letter-spacing:.04em}
+.badge{display:inline-block;border:1px solid var(--lime);color:var(--lime);border-radius:20px;padding:3px 10px;
+  font-size:11px;letter-spacing:.12em;font-weight:700}
+.caption{font-size:30px;line-height:1.15;font-weight:800;min-height:140px}
+.caption em{font-style:normal;color:var(--lime)}
+.caption .step{display:block;font-size:13px;font-weight:600;color:#9aa6ae;margin-bottom:10px;letter-spacing:.06em}
+.feats{display:flex;flex-direction:column;gap:9px;font-size:14px;color:#c8d0d5}
+.feats div{display:flex;gap:9px;align-items:center;transition:color .3s,opacity .3s;opacity:.55}
+.feats div.act{color:#fff;opacity:1}
+.feats div i{width:8px;height:8px;border-radius:50%;background:#3a444c;flex:none;transition:background .3s}
+.feats div.act i{background:var(--lime);box-shadow:0 0 10px var(--lime)}
+
+/* ---------- телефон ---------- */
+.phone{height:min(820px,calc(100vh - 80px));aspect-ratio:9/19;border-radius:46px;padding:11px;flex:none;
+  background:linear-gradient(145deg,#2a3036,#0d1013);box-shadow:0 0 0 2px #333b42,0 30px 80px rgba(0,0,0,.6),0 0 80px rgba(198,255,61,.08);position:relative}
+.screen{height:100%;border-radius:36px;overflow:hidden;background:var(--wa-bg);display:flex;flex-direction:column;position:relative}
+.notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:96px;height:26px;background:#000;border-radius:20px;z-index:5}
+.status{height:40px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 24px 4px;font-size:13px;
+  font-weight:600;color:var(--wa-text);background:var(--wa-head)}
+.wa-head{background:var(--wa-head);display:flex;align-items:center;gap:10px;padding:8px 12px 10px;color:var(--wa-text)}
+.wa-head .back{font-size:20px;color:var(--wa-text);opacity:.9}
+.ava{width:38px;height:38px;border-radius:50%;flex:none;overflow:hidden}
+.wa-head .t{font-weight:600;font-size:15.5px;display:flex;align-items:center;gap:5px}
+.verified{width:15px;height:15px;border-radius:50%;background:var(--wa-green);display:inline-flex;align-items:center;justify-content:center;
+  font-size:10px;color:#fff}
+.wa-head .s{font-size:12.5px;color:var(--wa-muted);transition:color .2s}
+.wa-head .s.typing{color:var(--wa-green)}
+.wa-head .icons{margin-left:auto;display:flex;gap:18px;font-size:17px;opacity:.85}
+.chat{flex:1;overflow-y:auto;padding:10px 10px 12px;display:flex;flex-direction:column;gap:4px;scroll-behavior:smooth;
+  background-color:var(--wa-bg);
+  background-image:radial-gradient(rgba(255,255,255,.025) 1px,transparent 1px);background-size:18px 18px}
+.chat::-webkit-scrollbar{width:0}
+.day{align-self:center;background:#182229;color:var(--wa-muted);font-size:11.5px;padding:4px 10px;border-radius:7px;margin:6px 0}
+.sys{align-self:center;background:#182229;color:#ffd279;font-size:11.5px;padding:6px 10px;border-radius:7px;margin:4px 8px 8px;
+  text-align:center;line-height:1.35}
+.msg{max-width:84%;padding:6px 8px 5px 9px;border-radius:8px;font-size:14.2px;line-height:1.36;color:var(--wa-text);
+  white-space:pre-wrap;word-wrap:break-word;position:relative;animation:pop .22s ease-out}
+.msg.in{align-self:flex-start;background:var(--wa-in);border-top-left-radius:0}
+.msg.out{align-self:flex-end;background:var(--wa-out);border-top-right-radius:0}
+.msg .meta{float:right;margin:6px 0 -4px 10px;font-size:10.5px;color:rgba(233,237,239,.6);display:flex;gap:3px;align-items:center}
+.msg .tk{font-size:12px;letter-spacing:-3px;color:rgba(233,237,239,.6);transition:color .3s;padding-right:3px}
+.msg .tk.read{color:var(--tick)}
+.msg.calc{font-variant-numeric:tabular-nums}
+.msg .media{display:flex;align-items:center;gap:8px;min-width:190px}
+.msg .media .play{width:30px;height:30px;border-radius:50%;background:#e9edef22;display:flex;align-items:center;justify-content:center}
+.msg .media .wave{flex:1;height:18px;background:repeating-linear-gradient(90deg,#e9edef88 0 2px,transparent 2px 5px);
+  mask:linear-gradient(90deg,#000 0,#000 100%);opacity:.8;border-radius:2px}
+.typing-b{align-self:flex-start;background:var(--wa-in);border-radius:8px;border-top-left-radius:0;padding:10px 13px;display:flex;gap:4px}
+.typing-b i{width:7px;height:7px;border-radius:50%;background:var(--wa-muted);animation:blink 1.2s infinite}
+.typing-b i:nth-child(2){animation-delay:.2s}.typing-b i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+.wa-input{display:flex;align-items:center;gap:7px;padding:7px 8px 14px;background:var(--wa-bg)}
+.wa-input .box{flex:1;display:flex;align-items:center;gap:9px;background:var(--wa-head);border-radius:24px;padding:9px 13px;
+  color:var(--wa-muted);font-size:14.5px;min-height:42px}
+.wa-input .box input{flex:1;background:none;border:0;outline:none;color:var(--wa-text);font:inherit;min-width:0}
+.wa-input .box input::placeholder{color:var(--wa-muted)}
+.wa-input .mic{width:44px;height:44px;border-radius:50%;background:var(--wa-green);display:flex;align-items:center;justify-content:center;
+  font-size:18px;color:#fff;flex:none;cursor:pointer;border:0;transition:transform .15s}
+.wa-input .mic:active{transform:scale(.92)}
+.wa-input .clip{cursor:pointer;font-size:17px}
+
+/* ---------- таблица ---------- */
+.sheet{width:520px;background:#fff;color:#202124;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5);
+  font-family:Arial,Roboto,sans-serif;font-size:12.5px;align-self:center}
+.sheet .bar{display:flex;align-items:center;gap:9px;padding:10px 12px;border-bottom:1px solid #e0e0e0}
+.sheet .ico{width:22px;height:28px;background:#0f9d58;border-radius:3px;position:relative}
+.sheet .ico:after{content:"";position:absolute;left:5px;top:9px;width:12px;height:11px;
+  background:linear-gradient(#fff 0 0) 0 0/100% 1.5px no-repeat,linear-gradient(#fff 0 0) 0 50%/100% 1.5px no-repeat,
+  linear-gradient(#fff 0 0) 0 100%/100% 1.5px no-repeat,linear-gradient(#fff 0 0) 50% 0/1.5px 100% no-repeat,
+  linear-gradient(#fff 0 0) 0 0/1.5px 100% no-repeat,linear-gradient(#fff 0 0) 100% 0/1.5px 100% no-repeat}
+.sheet .ttl{font-size:15px}
+.sheet .sub{font-size:11px;color:#5f6368}
+.sheet .live{margin-left:auto;font-size:11px;color:#0f9d58;display:flex;align-items:center;gap:5px}
+.sheet .live i{width:7px;height:7px;border-radius:50%;background:#0f9d58;animation:blink 1.6s infinite}
+.sheet table{width:100%;border-collapse:collapse;table-layout:fixed}
+.sheet th{background:#f8f9fa;color:#5f6368;font-weight:600;text-align:left;padding:6px 7px;border:1px solid #e0e0e0;font-size:11.5px}
+.sheet td{padding:7px;border:1px solid #e8eaed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:31px}
+.sheet tr.new td{animation:hl 2.6s ease-out}
+.sheet td.ord{white-space:normal;line-height:1.25;font-size:11.5px}
+@keyframes hl{0%{background:#d9ffa0}100%{background:#fff}}
+.st{display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:600}
+.st.ok{background:#e6f4ea;color:#137333}.st.mgr{background:#fef7e0;color:#b06000}
+.lng{font-weight:700;font-size:11px;color:#5f6368}
+
+/* ---------- уведомление Telegram ---------- */
+.toast{position:fixed;right:24px;top:72px;width:330px;background:#17212b;color:#fff;border-radius:14px;padding:12px 14px;
+  box-shadow:0 16px 40px rgba(0,0,0,.5);display:flex;gap:11px;transform:translateX(130%);transition:transform .45s cubic-bezier(.2,.9,.3,1.2);z-index:40}
+body.rec .toast{top:24px}
+.toast.show{transform:none}
+.toast .tg{width:38px;height:38px;border-radius:50%;background:#2aabee;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px}
+.toast .h{font-size:13px;font-weight:700}
+.toast .b{font-size:12.5px;color:#c9d4dd;line-height:1.35;margin-top:2px}
+
+/* ---------- адаптив ---------- */
+body.nosheet .sheet{display:none}
+body.noside .side{display:none}
+@media (max-width:1250px){.sheet{width:420px}.side{width:270px}.caption{font-size:24px}}
+@media (max-width:1050px){.side{display:none}}
+@media (max-width:760px){
+  body{overflow:auto}
+  .controls{position:static;font-size:12px;gap:6px}
+  .controls .hint{display:none}
+  .stage{flex-direction:column;height:auto;padding:16px 10px 30px;gap:24px}
+  /* запись с телефона: чат на весь экран, без рамки и таблицы */
+  body.rec{overflow:hidden}
+  body.rec .stage{padding:0;height:100%}
+  body.rec .phone{width:100vw;height:100vh;height:100dvh;aspect-ratio:auto;padding:0;border-radius:0;box-shadow:none}
+  body.rec .screen{border-radius:0}
+  body.rec .notch, body.rec .status, body.rec .sheet{display:none}
+  body.rec .toast{top:10px}
+  .phone{height:auto;width:min(390px,94vw);aspect-ratio:9/19}
+  .sheet{width:min(520px,96vw)}
+  .toast{right:10px;left:10px;width:auto}
+}
+</style>
+</head>
+<body>
+
+<div class="controls" id="controls">
+  <b>ДЕМО</b>
+  <button data-s="all" class="on">▶ Все сценарии</button>
+  <button data-s="0">1 · Расчёт</button>
+  <button data-s="1">2 · Қазақша</button>
+  <button data-s="2">3 · Нестандарт</button>
+  <button data-s="3">4 · Вопросы 24/7</button>
+  <button data-s="free">✍ Свободный режим</button>
+  <select id="speed" title="Скорость">
+    <option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.4">1.4×</option><option value="2">2×</option>
+  </select>
+  <button id="tSheet" class="on">Таблица</button>
+  <button id="tSide" class="on">Подписи</button>
+  <span class="sp"></span>
+  <button id="rec">🎬 Режим записи</button>
+  <span class="hint">Esc — вернуть панель</span>
+</div>
+
+<div class="stage">
+  <!-- Подписи для видео -->
+  <div class="side">
+    <div class="brand">
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+        <circle cx="22" cy="22" r="21" fill="#0b0e08" stroke="#c6ff3d" stroke-opacity=".35"/>
+        <path d="M10 31h7v-6h7v-6h7v-6" fill="none" stroke="#c6ff3d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="31" cy="11" r="2.6" fill="#c6ff3d"/>
+      </svg>
+      <div><div class="name">QADAM</div><div class="tag">AI бот | WhatsApp · Telegram</div></div>
+    </div>
+    <div><span class="badge">ДЕМО</span></div>
+    <div class="caption" id="caption"><span class="step">СЦЕНАРИЙ 1 / 4</span>Считает стоимость <em>по вашему прайсу</em></div>
+    <div class="feats" id="feats">
+      <div data-f="0"><i></i>Точный расчёт по таблице цен</div>
+      <div data-f="1"><i></i>Казахский и русский язык</div>
+      <div data-f="2"><i></i>Нестандарт — сразу менеджеру</div>
+      <div data-f="3"><i></i>Отвечает 24/7, без выходных</div>
+      <div data-f="4"><i></i>Заявки — в Google-таблицу и Telegram</div>
+    </div>
+  </div>
+
+  <!-- Телефон -->
+  <div class="phone"><div class="screen">
+    <div class="notch"></div>
+    <div class="status"><span id="clock">10:24</span><span>●●● 5G ▮</span></div>
+    <div class="wa-head">
+      <span class="back">←</span>
+      <div class="ava">
+        <svg viewBox="0 0 38 38" width="38" height="38"><rect width="38" height="38" fill="#c98a5a"/>
+          <path d="M8 25v-6a3 3 0 0 1 3-3h16a3 3 0 0 1 3 3v6" fill="none" stroke="#fff" stroke-width="2"/>
+          <rect x="7" y="22" width="24" height="5" rx="1.5" fill="#fff"/><path d="M10 27v3M28 27v3" stroke="#fff" stroke-width="2"/>
+          <rect x="11" y="18" width="7" height="4" rx="1.5" fill="#fff" opacity=".8"/></svg>
+      </div>
+      <div>
+        <div class="t">Jaily Home <span class="verified">✓</span></div>
+        <div class="s" id="wstatus">бизнес-аккаунт</div>
+      </div>
+      <div class="icons"><span>📹</span><span>📞</span><span>⋮</span></div>
+    </div>
+    <div class="chat" id="chat"></div>
+    <div class="wa-input">
+      <div class="box"><span>🙂</span><input id="inp" placeholder="Сообщение" autocomplete="off"><span class="clip" id="photo" title="Фото">📎</span><span>📷</span></div>
+      <button class="mic" id="send" title="Отправить">🎤</button>
+    </div>
+  </div></div>
+
+  <!-- Google-таблица -->
+  <div class="sheet" id="sheet">
+    <div class="bar"><div class="ico"></div>
+      <div><div class="ttl">Заявки · WhatsApp-бот</div><div class="sub">Google Таблицы</div></div>
+      <div class="live"><i></i>обновляется автоматически</div></div>
+    <table>
+      <colgroup><col style="width:13%"><col style="width:14%"><col style="width:13%"><col style="width:7%"><col style="width:22%"><col style="width:14%"><col style="width:17%"></colgroup>
+      <thead><tr><th>Время</th><th>Имя</th><th>Город</th><th>Яз.</th><th>Заказ</th><th>Сумма</th><th>Статус</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="toast" id="toast"><div class="tg">✈</div><div><div class="h">Telegram · Новая заявка</div><div class="b" id="toastB"></div></div></div>
+
+<script>
+/* =====================================================================
+   ДЕМО-ПРАЙС (вымышленные цены, кроме «90×200 от 300 000 ₸»)
+   ===================================================================== */
+const PRICES = {
+  models: {
+    "Классика": {90:300000,120:360000,140:410000,160:460000,180:520000,200:580000},
+    "Модерн":   {90:330000,120:395000,140:450000,160:506000,180:570000,200:635000}
+  },
+  fabric: {1:{ru:"велюр",kz:"велюр",p:0},2:{ru:"шенилл",kz:"шенилл",p:40000},3:{ru:"экокожа",kz:"экобылғары",p:90000}},
+  options: {legs:{ru:"ножки",kz:"аяқтары",p:15000},lift:{ru:"подъёмный механизм",kz:"көтергіш механизм",p:60000},piping:{ru:"кант",kz:"кант",p:20000}}
+};
+const fmt = n => n.toLocaleString("ru-RU").replace(/\s/g,"\u00a0") + "\u00a0₸"; // неразрывные пробелы: цена не переносится
+
+/* =====================================================================
+   ТЕКСТЫ БОТА (RU / KZ)
+   ===================================================================== */
+const T = {
+ ru:{
+  hello:"Здравствуйте! 👋",
+  greet:"Здравствуйте! 👋 Я AI-помощник мастерской Jaily Home.\nПомогу рассчитать стоимость кровати и расскажу о сроках, доставке и оплате. Что вас интересует?",
+  std:s=>`${s} — стандартный размер ✅`,
+  askModel:"Какую модель рассматриваете?\n1️⃣ Классика\n2️⃣ Модерн",
+  askSize:"Какой размер нужен? Например: 160×200\nСтандартные: 90, 120, 140, 160, 180, 200 × 200",
+  askFabric:"Выберите категорию ткани:\n1 — велюр (входит в цену)\n2 — шенилл (+40 000 ₸)\n3 — экокожа (+90 000 ₸)",
+  askOpt:"Добавим опции?\n• ножки +15 000 ₸\n• подъёмный механизм +60 000 ₸\n• кант +20 000 ₸\nИли напишите «без опций».",
+  calcHead:"Ваш расчёт 🧾",
+  lModel:(m,s)=>`Модель «${m}», ${s}`, lFabric:"Ткань", lOpt:"Опции", noOpt:"без опций", total:"Итого",
+  askName:"Оформим заявку? Напишите, пожалуйста, ваше имя 🙂",
+  askCity:n=>`Спасибо, ${n}! Из какого вы города?`,
+  done:"Готово ✅ Заявка принята.\nМенеджер свяжется с вами в течение 15 минут и пришлёт образцы тканей.",
+  nonstd:s=>`${s} — нестандартный размер. Стоимость такого заказа рассчитывает менеджер — я не называю цену наугад 🙏\nНапишите ваше имя, и менеджер свяжется с вами.`,
+  doneMgr:"Спасибо! ✅ Передала запрос менеджеру — он рассчитает стоимость и напишет вам сегодня.",
+  media:"Извините, пока я не понимаю голосовые сообщения и фото 🙏 Напишите, пожалуйста, текстом.",
+  unknown:"Этот вопрос лучше уточнит менеджер — я его передала ✅\nА стоимость кровати могу рассчитать прямо сейчас.",
+  badFabric:"Такую ткань подбирает менеджер индивидуально 🙏 Из стандартных доступны:",
+  faq:{
+    srok:"Срок изготовления — 14–21 рабочий день.",
+    dost:"Доставка по Алматы — бесплатно, в другие города — по договорённости.",
+    opl:"Оплата: Kaspi, перевод или наличные. Предоплата — 50%.",
+    gar:"Гарантия на мебель — 12 месяцев.",
+    adr:"Шоурум в Алматы (демо-адрес). Работаем ежедневно с 10:00 до 20:00."
+  }
+ },
+ kz:{
+  hello:"Сәлеметсіз бе! 👋",
+  greet:"Сәлеметсіз бе! 👋 Мен Jaily Home шеберханасының AI-көмекшісімін.\nКереуеттің бағасын есептеп, мерзім, жеткізу және төлем туралы айтып беремін. Сізді не қызықтырады?",
+  std:s=>`${s} — стандартты өлшем ✅`,
+  askModel:"Қай модельді қарастырып жатырсыз?\n1️⃣ Классика\n2️⃣ Модерн",
+  askSize:"Қандай өлшем керек? Мысалы: 160×200\nСтандарт: 90, 120, 140, 160, 180, 200 × 200",
+  askFabric:"Мата санатын таңдаңыз:\n1 — велюр (бағаға кіреді)\n2 — шенилл (+40 000 ₸)\n3 — экобылғары (+90 000 ₸)",
+  askOpt:"Қосымша опциялар қосайық па?\n• аяқтары +15 000 ₸\n• көтергіш механизм +60 000 ₸\n• кант +20 000 ₸\nНемесе «опциясыз» деп жазыңыз.",
+  calcHead:"Сіздің есебіңіз 🧾",
+  lModel:(m,s)=>`«${m}» моделі, ${s}`, lFabric:"Мата", lOpt:"Опциялар", noOpt:"опциясыз", total:"Барлығы",
+  askName:"Өтінім рәсімдейік пе? Атыңызды жазыңызшы 🙂",
+  askCity:n=>`Рахмет, ${n}! Қай қаладансыз?`,
+  done:"Дайын ✅ Өтінім қабылданды.\nМенеджер 15 минут ішінде хабарласып, мата үлгілерін жібереді.",
+  nonstd:s=>`${s} — стандартты емес өлшем. Мұндай тапсырыстың бағасын менеджер есептейді — мен бағаны ойдан шығармаймын 🙏\nАтыңызды жазыңызшы, менеджер сізге хабарласады.`,
+  doneMgr:"Рахмет! ✅ Сұрауыңызды менеджерге жібердім — ол бағаны есептеп, бүгін жазады.",
+  media:"Кешіріңіз, мен әзірге дауыстық хабарлама мен суретті түсінбеймін 🙏 Мәтінмен жазыңызшы.",
+  unknown:"Бұл сұраққа менеджер жауап береді — сұрағыңызды жеткіздім ✅\nАл кереуеттің бағасын қазір есептей аламын.",
+  badFabric:"Мұндай матаны менеджер жеке таңдайды 🙏 Стандарт маталар:",
+  faq:{
+    srok:"Дайындау мерзімі — 14–21 жұмыс күні.",
+    dost:"Алматы бойынша жеткізу — тегін, басқа қалаларға — келісім бойынша.",
+    opl:"Төлем: Kaspi, аударым немесе қолма-қол. Алдын ала төлем — 50%.",
+    gar:"Жиһазға кепілдік — 12 ай.",
+    adr:"Алматыдағы шоурум (демо мекенжай). Күн сайын 10:00–20:00 жұмыс істейміз."
+  }
+ }
+};
+
+/* =====================================================================
+   «МОЗГ» БОТА: язык, параметры, расчёт по прайсу
+   ===================================================================== */
+const KZ_CHARS=/[әіңғүұқөһ]/i;
+const KZ_WORDS=/\b(сәлем|салем|қанша|бағасы|иә|жоқ|рахмет|керек|бар ма|жеткізу|мерзім|кереует|опциясыз)\b/i;
+function detectLang(t,prev){
+  if(KZ_CHARS.test(t)||KZ_WORDS.test(t)) return "kz";
+  // короткие ответы (имя, город, «Классика», «1») не меняют язык диалога
+  if(prev && t.trim().split(/\s+/).length<=2) return prev;
+  if(/[а-яё]/i.test(t)) return "ru";
+  return prev||"ru";
+}
+
+function newState(){ return {lang:null,step:null,model:null,size:null,w:null,fabric:null,opts:null,name:null,city:null,nonstd:false}; }
+let S = newState();
+
+function bot(type,text){
+  const out=[]; text=(text||"").trim();
+  if(type!=="text"){ const L=S.lang||"ru"; out.push(T[L].media); if(S.step) out.push(reask()); return out; }
+  S.lang=detectLang(text,S.lang); const L=S.lang, t=T[L], low=text.toLowerCase();
+
+  // имя и город
+  if(S.step==="name"){ S.name=cap(text.split(/[\s,]+/)[0]); S.step="city"; out.push(t.askCity(S.name)); return out; }
+  if(S.step==="city"){ S.city=cap(text.replace(/[.!]/g,"")); S.step="done"; out.push(S.nonstd?t.doneMgr:t.done); saveLead(); return out; }
+
+  // частые вопросы
+  const faq=[]; if(/срок|сколько.*д[ен]|мерзім|қашан|дайын бол/.test(low)) faq.push("srok");
+  if(/достав|жеткіз/.test(low)) faq.push("dost"); if(/оплат|төлем|kaspi|каспи|рассроч/.test(low)) faq.push("opl");
+  if(/гарант|кепілдік/.test(low)) faq.push("gar"); if(/адрес|где вы|мекенжай|қайда|шоурум|график|жұмыс уақыт/.test(low)) faq.push("adr");
+
+  const hello=/^(здравств|привет|добрый|сәлем|салем|ассалау|hello|hi)/i.test(low);
+  let changed=false, prefix=[];
+
+  // размер
+  const m=low.match(/(\d{2,3})\s*(?:[xх×*]|на)\s*(\d{2,3})/);
+  if(m){ const a=+m[1], b=+m[2], w=Math.min(a,b), l=Math.max(a,b), size=`${w}×${l}`;
+    S.size=size; changed=true;
+    if(l===200 && PRICES.models["Классика"][w]){ S.w=w; S.nonstd=false; prefix.push(t.std(size)); }
+    else { S.nonstd=true; S.step="name"; if(hello) out.push(t.hello); out.push(t.nonstd(size)); return out; }
+  }
+  // модель
+  if(/класс|classic/.test(low) || (S.step==="model" && /^\s*1\s*$/.test(low))){ S.model="Классика"; changed=true; }
+  else if(/модерн|modern/.test(low) || (S.step==="model" && /^\s*2\s*$/.test(low))){ S.model="Модерн"; changed=true; }
+  // ткань
+  if(S.step==="fabric"){
+    if(/^\s*1\b|велюр/.test(low)){S.fabric=1;changed=true}
+    else if(/^\s*2\b|шенил/.test(low)){S.fabric=2;changed=true}
+    else if(/^\s*3\b|эко/.test(low)){S.fabric=3;changed=true}
+    else if(/кож|былғары|натур|лён|лен|бархат/.test(low)){ out.push(t.badFabric+"\n"+t.askFabric.split("\n").slice(1).join("\n")); return out; }
+  }
+  // опции
+  if(S.step==="opts"){
+    const o=[]; if(/ножк|аяқ/.test(low)) o.push("legs"); if(/подъ[её]м|механизм|көтергіш/.test(low)) o.push("lift"); if(/кант/.test(low)) o.push("piping");
+    if(o.length||/без|нет|жоқ|опциясыз|не надо|керек емес/.test(low)){ S.opts=o; changed=true; }
+  }
+
+  if(faq.length){ if(hello && !S.lang_greeted){ out.push(t.hello); } faq.forEach(k=>out.push(t.faq[k])); if(S.step && S.step!=="done" && !changed){ out.push(reask()); } if(!changed) return out; }
+
+  if(!changed){
+    if(hello || !S.step){ if(hello||/цен|стоим|сколько|бағас|қанша|кроват|кереует/.test(low)){ S.step=S.step||"model"; out.push(hello?t.greet:t.askModel); if(hello) {} return out; }
+      out.push(t.unknown); return out; }
+    out.push(reask()); return out;
+  }
+  if(hello && prefix.length) prefix.unshift(t.hello);
+  if(prefix.length) out.push(prefix.join(" "));
+  out.push(next());
+  return out;
+}
+function next(){
+  const t=T[S.lang];
+  if(!S.model){S.step="model";return t.askModel}
+  if(!S.w){S.step="size";return t.askSize}
+  if(!S.fabric){S.step="fabric";return t.askFabric}
+  if(S.opts===null){S.step="opts";return t.askOpt}
+  S.step="name"; return calc()+"\n\n"+t.askName;
+}
+function reask(){ const t=T[S.lang||"ru"]; return ({model:t.askModel,size:t.askSize,fabric:t.askFabric,opts:t.askOpt,name:t.askName,city:t.askCity(S.name||"")})[S.step]||t.askModel; }
+function total(){ return PRICES.models[S.model][S.w] + PRICES.fabric[S.fabric].p + S.opts.reduce((s,k)=>s+PRICES.options[k].p,0); }
+function calc(){
+  const t=T[S.lang], L=S.lang, base=PRICES.models[S.model][S.w], f=PRICES.fabric[S.fabric];
+  let s=`${t.calcHead}\n${t.lModel(S.model,S.size)} — ${fmt(base)}\n${t.lFabric}: ${f[L]} — ${f.p?"+"+fmt(f.p):"0 ₸"}`;
+  const ol=S.opts.map(k=>{const o=PRICES.options[k]; return `${o[L]} — +${fmt(o.p)}`});
+  if(ol.length===1) s+=`\n${t.lOpt}: ${ol[0]}`;
+  else if(ol.length>1) s+=`\n${t.lOpt}:\n• `+ol.join("\n• ");
+  else s+=`\n${t.lOpt}: ${t.noOpt}`;
+  return s+`\n━━━━━━━━━━━━\n${t.total}: ${fmt(total())}`;
+}
+const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+
+/* =====================================================================
+   ЗАЯВКА: строка в таблицу + уведомление в Telegram
+   ===================================================================== */
+function saveLead(){
+  const L=S.lang, order=S.nonstd?`Кровать ${S.size}`:`${S.model} ${S.size}, ${PRICES.fabric[S.fabric].ru}${S.opts.length?", "+S.opts.map(k=>PRICES.options[k].ru).join(", "):""}`;
+  const sum=S.nonstd?"—":fmt(total());
+  const tr=document.createElement("tr"); tr.className="new";
+  tr.innerHTML=`<td>${clock()}</td><td>${S.name}</td><td>${S.city}</td><td class="lng">${L.toUpperCase()}</td><td class="ord">${order}</td><td>${sum}</td>`+
+    `<td>${S.nonstd?'<span class="st mgr">нестандарт</span>':'<span class="st ok">новая</span>'}</td>`;
+  rows.prepend(tr);
+  toastB.textContent=`${S.name}, ${S.city} · ${S.nonstd?"нестандарт "+S.size+" — рассчитать":order+" — "+sum}`;
+  toast.classList.add("show"); setTimeout(()=>toast.classList.remove("show"),3600/SPEED);
+  feat(4);
+}
+
+/* =====================================================================
+   ИНТЕРФЕЙС ЧАТА
+   ===================================================================== */
+const chat=document.getElementById("chat"), inp=document.getElementById("inp"), sendBtn=document.getElementById("send"),
+      wstatus=document.getElementById("wstatus"), rows=document.getElementById("rows"),
+      toast=document.getElementById("toast"), toastB=document.getElementById("toastB");
+let SPEED=1, RUN=0, clockMin=10*60+24;
+function clock(){ const h=Math.floor(clockMin/60)%24, m=clockMin%60; return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0"); }
+function tickClock(){ document.getElementById("clock").textContent=clock(); }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms/SPEED));
+function esc(s){return s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+
+function resetChat(sysText){
+  chat.innerHTML=`<div class="day">Сегодня</div><div class="sys">🔒 Сообщения защищены сквозным шифрованием.${sysText?"<br>"+sysText:""}</div>`;
+  S=newState(); wstatus.textContent="бизнес-аккаунт"; wstatus.classList.remove("typing");
+}
+function bubble(text,who,kind){
+  const d=document.createElement("div"); d.className="msg "+who+(kind?" "+kind:"");
+  let body = kind==="voice" ? `<div class="media"><div class="play">▶</div><div class="wave"></div><span>0:07</span></div>`
+           : kind==="photo" ? `<div style="width:200px;height:130px;border-radius:6px;background:linear-gradient(135deg,#8a6a52,#d9b48f);display:flex;align-items:center;justify-content:center;font-size:30px">🛏️</div>`
+           : esc(text);
+  d.innerHTML=body+`<span class="meta">${clock()}${who==="out"?' <span class="tk">✓✓</span>':""}</span>`;
+  chat.appendChild(d); chat.scrollTop=chat.scrollHeight; return d;
+}
+function readAll(){ chat.querySelectorAll(".tk:not(.read)").forEach(x=>x.classList.add("read")); }
+
+async function botReply(type,text,run){
+  const replies=bot(type,text);
+  await sleep(450); if(run!==RUN) return; readAll();
+  for(const r of replies){
+    wstatus.textContent="печатает…"; wstatus.classList.add("typing");
+    const tb=document.createElement("div"); tb.className="typing-b"; tb.innerHTML="<i></i><i></i><i></i>"; chat.appendChild(tb); chat.scrollTop=chat.scrollHeight;
+    await sleep(Math.min(700+r.length*11,2300)); tb.remove(); if(run!==RUN) return;
+    bubble(r,"in",/🧾/.test(r)?"calc":"");
+    wstatus.textContent="в сети"; wstatus.classList.remove("typing");
+    await sleep(350);
+  }
+}
+async function clientSend(type,text,run,animate){
+  if(type==="text" && animate){
+    inp.value=""; for(const ch of text){ if(run!==RUN) return; inp.value+=ch; await sleep(38+Math.random()*40); }
+    await sleep(250);
+  }
+  if(run!==RUN) return;
+  inp.value=""; clockMin+= Math.random()<.5?1:0; tickClock();
+  bubble(text,"out",type==="audio"?"voice":type==="image"?"photo":"");
+  await botReply(type,text,run);
+}
+
+/* ---------- ручной режим ---------- */
+let busy=false;
+async function manualSend(type){
+  if(busy) return; const text=inp.value.trim(); if(type==="text"&&!text) return;
+  busy=true; inp.value=""; const run=RUN; await clientSend(type,text,run,false); busy=false; inp.focus();
+}
+inp.addEventListener("keydown",e=>{ if(e.key==="Enter") manualSend("text"); });
+inp.addEventListener("input",()=>{ sendBtn.textContent=inp.value?"➤":"🎤"; });
+sendBtn.addEventListener("click",()=>manualSend(inp.value.trim()?"text":"audio"));
+document.getElementById("photo").addEventListener("click",()=>manualSend("image"));
+
+/* =====================================================================
+   СЦЕНАРИИ ДЛЯ ВИДЕО
+   ===================================================================== */
+const SCEN=[
+ {cap:'Считает стоимость <em>по вашему прайсу</em>', f:[0,4], msgs:[
+   ["text","Здравствуйте! Сколько стоит кровать 160×200?"],["text","Модерн"],["text","2"],
+   ["text","С подъёмным механизмом"],["text","Айгерим"],["text","Алматы"]]},
+ {cap:'Говорит с клиентом <em>на казахском и русском</em>', f:[1,0,4], msgs:[
+   ["text","Сәлеметсіз бе! 160×200 кереуеттің бағасы қанша?"],["text","Классика"],["text","1"],
+   ["text","Опциясыз"],["text","Дана"],["text","Астана"]]},
+ {cap:'Нестандарт — <em>сразу менеджеру</em>, без выдуманных цен', f:[2,4], msgs:[
+   ["text","Добрый вечер! Можно кровать 170×210?"],["text","Ерлан"],["text","Шымкент"]]},
+ {cap:'Отвечает <em>24/7</em> — даже ночью и в выходные', f:[3,1], night:true, msgs:[
+   ["text","Какие сроки изготовления?"],["text","Жеткізу бар ма?"],["text","А оплата Kaspi есть?"],["audio",""]]}
+];
+function feat(...idx){ document.querySelectorAll("#feats div").forEach(d=>{ if(idx.includes(+d.dataset.f)) d.classList.add("act"); }); }
+function featReset(){ document.querySelectorAll("#feats div").forEach(d=>d.classList.remove("act")); }
+
+async function playScenario(i,run){
+  const sc=SCEN[i];
+  document.getElementById("caption").innerHTML=`<span class="step">СЦЕНАРИЙ ${i+1} / ${SCEN.length}</span>${sc.cap}`;
+  featReset(); feat(...sc.f.filter(x=>x!==4));
+  if(sc.night) clockMin=2*60+47; else if(clockMin<9*60) clockMin=10*60+24;
+  tickClock(); resetChat(); await sleep(900);
+  for(const [type,text] of sc.msgs){ if(run!==RUN) return; await clientSend(type,text,run,true); await sleep(900); }
+  await sleep(1800);
+}
+async function play(which){
+  RUN++; const run=RUN; inp.disabled=true;
+  const list = which==="all" ? SCEN.map((_,i)=>i) : [which];
+  if(which==="all"){ rows.innerHTML=""; clockMin=10*60+24; }
+  for(const i of list){ if(run!==RUN) return; await playScenario(i,run); clockMin+=37; }
+  if(run===RUN) inp.disabled=false;
+}
+function freeMode(){
+  RUN++; inp.disabled=false; featReset(); feat(0,1,2,3,4); tickClock();
+  document.getElementById("caption").innerHTML=`<span class="step">СВОБОДНЫЙ РЕЖИМ</span>Напишите боту <em>сами</em>`;
+  resetChat("Демо: попробуйте «Сколько стоит кровать 140×200?»"); inp.focus();
+}
+
+/* ---------- панель ---------- */
+document.querySelectorAll("[data-s]").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll("[data-s]").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+  const s=b.dataset.s; if(s==="free") freeMode(); else play(s==="all"?"all":+s);
+}));
+document.getElementById("speed").addEventListener("change",e=>SPEED=+e.target.value);
+const tog=(id,cls)=>document.getElementById(id).addEventListener("click",e=>{ document.body.classList.toggle(cls); e.target.classList.toggle("on"); });
+tog("tSheet","nosheet"); tog("tSide","noside");
+document.getElementById("rec").addEventListener("click",()=>document.body.classList.add("rec"));
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") document.body.classList.remove("rec"); });
+
+/* ---------- параметры адреса: ?rec=1 &scene=2 &free=1 &sheet=0 &side=0 &speed=1.4 ---------- */
+const P=new URLSearchParams(location.search);
+if(P.get("rec")==="1") document.body.classList.add("rec");
+if(P.get("sheet")==="0"){ document.body.classList.add("nosheet"); document.getElementById("tSheet").classList.remove("on"); }
+if(P.get("side")==="0"){ document.body.classList.add("noside"); document.getElementById("tSide").classList.remove("on"); }
+if(P.get("speed")) { SPEED=+P.get("speed")||1; document.getElementById("speed").value=P.get("speed"); }
+if(P.get("free")==="1") freeMode();
+else if(P.get("scene")) play(Math.max(0,Math.min(SCEN.length-1,(+P.get("scene"))-1)));
+else play("all");
+</script>
+</body>
+</html>
